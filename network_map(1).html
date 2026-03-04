@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sustainability Network Map</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: #ffffff;
+    color: #2d3748;
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  #container { position: relative; width: 100%; height: 100vh; }
+  svg { width: 100%; height: 100%; display: block; background: #ffffff; }
+
+  .header {
+    position: absolute; top: 0; left: 0; right: 0;
+    padding: 20px 28px 16px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.85) 70%, transparent 100%);
+    pointer-events: none; z-index: 10;
+  }
+  .header h1 {
+    font-size: 18px; font-weight: 700; color: #1a202c;
+    letter-spacing: -0.3px;
+  }
+  .header p {
+    font-size: 12px; color: #8a94a6; margin-top: 3px; font-weight: 400;
+  }
+
+  .legend {
+    position: absolute; bottom: 24px; left: 28px;
+    display: flex; gap: 20px; z-index: 10;
+    background: rgba(255,255,255,0.92); border: 1px solid #e2e8f0;
+    border-radius: 10px; padding: 12px 18px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #64748b; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .legend-line { width: 24px; height: 2px; border-radius: 1px; }
+
+  .controls {
+    position: absolute; top: 20px; right: 28px; z-index: 10;
+    display: flex; gap: 8px; align-items: center;
+  }
+  .controls button {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 11px; font-weight: 500;
+    padding: 7px 14px; border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #64748b; cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .controls button:hover { background: #f8fafc; color: #334155; border-color: #cbd5e1; }
+  .controls button.active { background: #eff6ff; color: #2563eb; border-color: #93c5fd; }
+
+  .tooltip {
+    position: absolute; display: none;
+    background: rgba(255,255,255,0.97);
+    border: 1px solid #e2e8f0;
+    border-radius: 10px; padding: 14px 16px;
+    pointer-events: none; z-index: 20;
+    max-width: 300px;
+    backdrop-filter: blur(16px);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+  }
+  .tooltip .name { font-size: 13px; font-weight: 600; color: #1a202c; margin-bottom: 4px; }
+  .tooltip .role { font-size: 11px; color: #64748b; margin-bottom: 8px; line-height: 1.4; }
+  .tooltip .stat-row { display: flex; gap: 14px; }
+  .tooltip .stat {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: #8a94a6;
+  }
+  .tooltip .stat span { color: #1a202c; font-weight: 500; }
+  .tooltip .type-badge {
+    display: inline-block; font-size: 9px; font-weight: 600;
+    letter-spacing: 0.8px; text-transform: uppercase;
+    padding: 2px 7px; border-radius: 3px; margin-bottom: 6px;
+  }
+
+  .stats-panel {
+    position: absolute; bottom: 24px; right: 28px; z-index: 10;
+    background: rgba(255,255,255,0.92); border: 1px solid #e2e8f0;
+    border-radius: 10px; padding: 14px 18px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    display: flex; gap: 24px;
+  }
+  .stats-panel .stat-block { text-align: center; }
+  .stats-panel .stat-block .num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 20px; font-weight: 600; color: #1a202c;
+  }
+  .stats-panel .stat-block .label { font-size: 10px; color: #8a94a6; margin-top: 1px; }
+</style>
+</head>
+<body>
+<div id="container">
+  <div class="header">
+    <h1>Sustainability Influencer &times; Decision Maker Network</h1>
+    <p>Connections derived from LinkedIn comment interactions across 1,235 posts &middot; Node size = connection weight &middot; Edge thickness = interaction frequency</p>
+  </div>
+
+  <div class="controls">
+    <button class="active" data-filter="all">All</button>
+    <button data-filter="influencer">Influencers Only</button>
+    <button data-filter="decision_maker">Decision Makers Only</button>
+    <button data-filter="heavy">Strong Ties (3+)</button>
+  </div>
+
+  <svg id="network"></svg>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#2563eb;"></div> Influencer</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#dc2626;"></div> Decision Maker</div>
+    <div class="legend-item"><div class="legend-line" style="background: linear-gradient(90deg, #2563eb, #dc2626);"></div> Comment interaction</div>
+  </div>
+
+  <div class="stats-panel">
+    <div class="stat-block"><div class="num">25</div><div class="label">Influencers</div></div>
+    <div class="stat-block"><div class="num">29</div><div class="label">Decision Makers</div></div>
+    <div class="stat-block"><div class="num">64</div><div class="label">Connections</div></div>
+  </div>
+
+  <div class="tooltip" id="tooltip"></div>
+</div>
+
+<script>
+const DATA = {"nodes":[
+{"id":"Odelin Casseus, M.Sc. M.A.","type":"influencer","followers":4160,"connections":4109,"jobTitle":"Founder & Executive Director","company":"GRECAP","edge_count":3,"total_weight":4},
+{"id":"Joseph Kuo","type":"influencer","followers":73,"connections":25,"jobTitle":"Director, Development & Strategy","company":"ADIP Sustainable Investing","edge_count":2,"total_weight":12},
+{"id":"Dr. Frauke Fischer","type":"influencer","followers":9545,"connections":7388,"jobTitle":"Founder/Owner","company":"Agentur auf!","edge_count":3,"total_weight":3},
+{"id":"Dr. Aisyah Pia Asrunputri","type":"influencer","followers":197,"connections":130,"jobTitle":"Lecturer","company":"Universitas Islam As-Syafiiyah","edge_count":3,"total_weight":3},
+{"id":"Matthew Kilgarriff","type":"influencer","followers":23226,"connections":22772,"jobTitle":"Network Ambassador","company":"CISL","edge_count":4,"total_weight":10},
+{"id":"Manoj Raveendranathan","type":"influencer","followers":25953,"connections":22870,"jobTitle":"Business Analyst","company":"Cambridge Uni. Press","edge_count":4,"total_weight":6},
+{"id":"Dr. Albin Antony","type":"influencer","followers":6122,"connections":5113,"jobTitle":"Head of Operations","company":"Carborundum Universal","edge_count":3,"total_weight":7},
+{"id":"Vanel Beuns","type":"influencer","followers":15702,"connections":12435,"jobTitle":"UN Global Climate Champion","company":"United Nations","edge_count":4,"total_weight":6},
+{"id":"Bashir Mubiru","type":"influencer","followers":21572,"connections":21122,"jobTitle":"Head, Africa Office","company":"PACS (Energy Transition)","edge_count":5,"total_weight":12},
+{"id":"Andy Heppelle","type":"influencer","followers":22229,"connections":21023,"jobTitle":"Sustainability Acceleration Leader","company":"Capgemini","edge_count":3,"total_weight":3},
+{"id":"Asha Kayla","type":"influencer","followers":8244,"connections":7406,"jobTitle":"Head of Sustainable Impact","company":"Woolworths Group","edge_count":2,"total_weight":4},
+{"id":"Dr. Mirjam Peters","type":"influencer","followers":4343,"connections":3044,"jobTitle":"Chief Customer Sustainability Officer","company":"Höegh Autoliners","edge_count":2,"total_weight":5},
+{"id":"Nicole Bigby","type":"influencer","followers":6417,"connections":6387,"jobTitle":"Sustainability & ESG Director","company":"Fieldfisher","edge_count":2,"total_weight":6},
+{"id":"Martin Sutton","type":"influencer","followers":1205,"connections":1184,"jobTitle":"Director","company":"TMS Consultancy","edge_count":2,"total_weight":4},
+{"id":"Evan B Center","type":"influencer","followers":3960,"connections":3594,"jobTitle":"Head of Environment & Climate","company":"UNGC Network Australia","edge_count":2,"total_weight":6},
+{"id":"Julieda Puig P Paes","type":"influencer","followers":3366,"connections":3190,"jobTitle":"Founder Partner","company":"BRBRIDGE Sustainability","edge_count":2,"total_weight":3},
+{"id":"Zoë Arden","type":"influencer","followers":7802,"connections":7291,"jobTitle":"Head Tutor, Women Leading Change","company":"CISL","edge_count":2,"total_weight":4},
+{"id":"Dennis E. McGavis","type":"influencer","followers":6965,"connections":7041,"jobTitle":"Regional Safety Director","company":"CRH","edge_count":2,"total_weight":3},
+{"id":"Johannes Lenhard","type":"influencer","followers":5730,"connections":5795,"jobTitle":"Co-Founder & CEO","company":"Reframe Venture","edge_count":2,"total_weight":3},
+{"id":"Moses G Kebaso","type":"influencer","followers":47412,"connections":29601,"jobTitle":"Fractional CFO","company":"Panthera Pulse Consulting","edge_count":2,"total_weight":3},
+{"id":"Amanda Gardiner","type":"influencer","followers":11117,"connections":3139,"jobTitle":"Executive Director","company":"UNGC Network USA","edge_count":2,"total_weight":3},
+{"id":"Dr Jacqueline Kerr","type":"influencer","followers":17723,"connections":12626,"jobTitle":"Founder","company":"Leading Real Change","edge_count":2,"total_weight":3},
+{"id":"Dr Christina Yan Zhang","type":"influencer","followers":23929,"connections":15660,"jobTitle":"CEO","company":"The Metaverse Institute","edge_count":2,"total_weight":3},
+{"id":"Guly Sabahi","type":"influencer","followers":9250,"connections":8889,"jobTitle":"Climate Finance Advisor","company":"NDC Partnership","edge_count":2,"total_weight":3},
+{"id":"Vanessa Otto-Mentz","type":"influencer","followers":6284,"connections":5607,"jobTitle":"Sustainability & Assurance Lead","company":"Deloitte","edge_count":2,"total_weight":3},
+{"id":"Lindsay Hooper","type":"decision_maker","followers":0,"connections":0,"jobTitle":"CEO","company":"CISL","edge_count":11,"total_weight":32},
+{"id":"Peter Bakker","type":"decision_maker","followers":0,"connections":0,"jobTitle":"President & CEO","company":"WBCSD","edge_count":7,"total_weight":12},
+{"id":"Sanda Ojiambo","type":"decision_maker","followers":0,"connections":0,"jobTitle":"CEO & Executive Director","company":"UN Global Compact","edge_count":6,"total_weight":15},
+{"id":"Ani Dasgupta","type":"decision_maker","followers":0,"connections":0,"jobTitle":"President & CEO","company":"World Resources Institute","edge_count":6,"total_weight":12},
+{"id":"Dirk Voeste","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Sustainable Mobility Lead","company":"Volkswagen Group","edge_count":4,"total_weight":8},
+{"id":"Sherry Madera","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Founder","company":"FoSDA","edge_count":1,"total_weight":7},
+{"id":"Hubertus Meinecke","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Global Leader, Climate & Sust.","company":"BCG","edge_count":1,"total_weight":3},
+{"id":"Miljan Gutovic","type":"decision_maker","followers":0,"connections":0,"jobTitle":"CEO","company":"Holcim","edge_count":1,"total_weight":2},
+{"id":"Christian Ulbrich","type":"decision_maker","followers":0,"connections":0,"jobTitle":"CEO","company":"JLL","edge_count":1,"total_weight":2},
+{"id":"Marcene Mitchell","type":"decision_maker","followers":0,"connections":0,"jobTitle":"SVP, Climate Change","company":"WWF-US","edge_count":2,"total_weight":3},
+{"id":"United Nations Global Compact","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Organisation","company":"United Nations","edge_count":3,"total_weight":4},
+{"id":"CISL (Org)","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Organisation","company":"University of Cambridge","edge_count":4,"total_weight":5},
+{"id":"Tanya Steele CBE","type":"decision_maker","followers":0,"connections":0,"jobTitle":"CEO","company":"WWF-UK","edge_count":1,"total_weight":1},
+{"id":"Antoine de Saint-Affrique","type":"decision_maker","followers":0,"connections":0,"jobTitle":"CEO","company":"Danone","edge_count":1,"total_weight":1},
+{"id":"María Mendiluce","type":"decision_maker","followers":0,"connections":0,"jobTitle":"CEO","company":"WBCSD","edge_count":1,"total_weight":1},
+{"id":"Daniella Vega","type":"decision_maker","followers":0,"connections":0,"jobTitle":"","company":"","edge_count":1,"total_weight":1},
+{"id":"Rob Zochowski","type":"decision_maker","followers":0,"connections":0,"jobTitle":"","company":"","edge_count":1,"total_weight":1},
+{"id":"Jim LESCOP","type":"decision_maker","followers":0,"connections":0,"jobTitle":"","company":"","edge_count":1,"total_weight":1},
+{"id":"Ursula Woodburn","type":"decision_maker","followers":0,"connections":0,"jobTitle":"","company":"","edge_count":1,"total_weight":1},
+{"id":"Dr. Sonja Stuchtey","type":"decision_maker","followers":0,"connections":0,"jobTitle":"","company":"","edge_count":1,"total_weight":1},
+{"id":"Richard Calland","type":"decision_maker","followers":0,"connections":0,"jobTitle":"","company":"","edge_count":1,"total_weight":1},
+{"id":"James Cole","type":"decision_maker","followers":0,"connections":0,"jobTitle":"","company":"","edge_count":1,"total_weight":1},
+{"id":"Canopy (CISL)","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Organisation","company":"CISL","edge_count":1,"total_weight":1},
+{"id":"WBCSD (Org)","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Organisation","company":"","edge_count":1,"total_weight":1},
+{"id":"WWF Changing Climate","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Organisation","company":"WWF","edge_count":1,"total_weight":1},
+{"id":"Volkswagen Group (Org)","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Organisation","company":"Volkswagen","edge_count":1,"total_weight":1},
+{"id":"CISL Africa","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Organisation","company":"University of Cambridge","edge_count":1,"total_weight":1},
+{"id":"Intl. Chamber of Commerce","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Organisation","company":"","edge_count":1,"total_weight":1},
+{"id":"Africa CEO Forum","type":"decision_maker","followers":0,"connections":0,"jobTitle":"Organisation","company":"","edge_count":1,"total_weight":1}],
+"edges":[
+{"source":"Sherry Madera","target":"Joseph Kuo","weight":7},
+{"source":"Lindsay Hooper","target":"Matthew Kilgarriff","weight":7},
+{"source":"Peter Bakker","target":"Dr. Albin Antony","weight":5},
+{"source":"Lindsay Hooper","target":"Nicole Bigby","weight":5},
+{"source":"Ani Dasgupta","target":"Joseph Kuo","weight":5},
+{"source":"Sanda Ojiambo","target":"Bashir Mubiru","weight":5},
+{"source":"Dirk Voeste","target":"Dr. Mirjam Peters","weight":4},
+{"source":"Sanda Ojiambo","target":"Evan B Center","weight":4},
+{"source":"Lindsay Hooper","target":"Martin Sutton","weight":3},
+{"source":"Lindsay Hooper","target":"Zoë Arden","weight":3},
+{"source":"Lindsay Hooper","target":"Manoj Raveendranathan","weight":3},
+{"source":"Hubertus Meinecke","target":"Vanel Beuns","weight":3},
+{"source":"Peter Bakker","target":"Asha Kayla","weight":2},
+{"source":"Lindsay Hooper","target":"Johannes Lenhard","weight":2},
+{"source":"Miljan Gutovic","target":"Bashir Mubiru","weight":2},
+{"source":"Christian Ulbrich","target":"Dr Christina Yan Zhang","weight":2},
+{"source":"Marcene Mitchell","target":"Odelin Casseus, M.Sc. M.A.","weight":2},
+{"source":"Sanda Ojiambo","target":"Amanda Gardiner","weight":2},
+{"source":"Dirk Voeste","target":"Dennis E. McGavis","weight":2},
+{"source":"Ani Dasgupta","target":"Evan B Center","weight":2},
+{"source":"Lindsay Hooper","target":"Julieda Puig P Paes","weight":2},
+{"source":"Lindsay Hooper","target":"Asha Kayla","weight":2},
+{"source":"Sanda Ojiambo","target":"Moses G Kebaso","weight":2},
+{"source":"United Nations Global Compact","target":"Bashir Mubiru","weight":2},
+{"source":"Lindsay Hooper","target":"Vanessa Otto-Mentz","weight":2},
+{"source":"Ani Dasgupta","target":"Guly Sabahi","weight":2},
+{"source":"Lindsay Hooper","target":"Dr Jacqueline Kerr","weight":2},
+{"source":"CISL (Org)","target":"Bashir Mubiru","weight":2},
+{"source":"Antoine de Saint-Affrique","target":"Dr. Aisyah Pia Asrunputri","weight":1},
+{"source":"Rob Zochowski","target":"Johannes Lenhard","weight":1},
+{"source":"United Nations Global Compact","target":"Dr Christina Yan Zhang","weight":1},
+{"source":"Peter Bakker","target":"Dr. Aisyah Pia Asrunputri","weight":1},
+{"source":"Peter Bakker","target":"Vanel Beuns","weight":1},
+{"source":"Peter Bakker","target":"Dennis E. McGavis","weight":1},
+{"source":"WBCSD (Org)","target":"Dr. Albin Antony","weight":1},
+{"source":"Sanda Ojiambo","target":"Dr. Aisyah Pia Asrunputri","weight":1},
+{"source":"CISL Africa","target":"Zoë Arden","weight":1},
+{"source":"Peter Bakker","target":"Andy Heppelle","weight":1},
+{"source":"Peter Bakker","target":"Amanda Gardiner","weight":1},
+{"source":"Dirk Voeste","target":"Andy Heppelle","weight":1},
+{"source":"Ani Dasgupta","target":"Dr. Albin Antony","weight":1},
+{"source":"Intl. Chamber of Commerce","target":"Vanel Beuns","weight":1},
+{"source":"CISL (Org)","target":"Manoj Raveendranathan","weight":1},
+{"source":"Canopy (CISL)","target":"Manoj Raveendranathan","weight":1},
+{"source":"WWF Changing Climate","target":"Odelin Casseus, M.Sc. M.A.","weight":1},
+{"source":"Ani Dasgupta","target":"Dr. Frauke Fischer","weight":1},
+{"source":"Dr. Sonja Stuchtey","target":"Dr. Frauke Fischer","weight":1},
+{"source":"María Mendiluce","target":"Andy Heppelle","weight":1},
+{"source":"Sanda Ojiambo","target":"Odelin Casseus, M.Sc. M.A.","weight":1},
+{"source":"Volkswagen Group (Org)","target":"Dr. Mirjam Peters","weight":1},
+{"source":"Tanya Steele CBE","target":"Martin Sutton","weight":1},
+{"source":"United Nations Global Compact","target":"Moses G Kebaso","weight":1},
+{"source":"Africa CEO Forum","target":"Vanel Beuns","weight":1},
+{"source":"James Cole","target":"Manoj Raveendranathan","weight":1},
+{"source":"Lindsay Hooper","target":"Bashir Mubiru","weight":1},
+{"source":"Dirk Voeste","target":"Dr. Frauke Fischer","weight":1},
+{"source":"Ani Dasgupta","target":"Dr Jacqueline Kerr","weight":1},
+{"source":"Richard Calland","target":"Vanessa Otto-Mentz","weight":1},
+{"source":"CISL (Org)","target":"Julieda Puig P Paes","weight":1},
+{"source":"CISL (Org)","target":"Matthew Kilgarriff","weight":1},
+{"source":"Marcene Mitchell","target":"Guly Sabahi","weight":1},
+{"source":"Ursula Woodburn","target":"Matthew Kilgarriff","weight":1},
+{"source":"Daniella Vega","target":"Nicole Bigby","weight":1},
+{"source":"Jim LESCOP","target":"Matthew Kilgarriff","weight":1}
+]};
+
+const INF = '#2563eb';
+const INF_LIGHT = '#dbeafe';
+const DM = '#dc2626';
+const DM_LIGHT = '#fee2e2';
+
+const width = window.innerWidth;
+const height = window.innerHeight;
+const svg = d3.select('#network');
+const tooltip = d3.select('#tooltip');
+
+const defs = svg.append('defs');
+const grad = defs.append('linearGradient').attr('id','eg').attr('gradientUnits','userSpaceOnUse');
+grad.append('stop').attr('offset','0%').attr('stop-color', DM).attr('stop-opacity',0.25);
+grad.append('stop').attr('offset','100%').attr('stop-color', INF).attr('stop-opacity',0.25);
+
+const g = svg.append('g');
+const zoom = d3.zoom().scaleExtent([0.3,4]).on('zoom', e => g.attr('transform', e.transform));
+svg.call(zoom);
+
+const nodes = DATA.nodes.map(d => ({...d}));
+const edges = DATA.edges.map(d => ({...d}));
+
+const wScale = d3.scaleSqrt().domain([1, d3.max(nodes, d => d.total_weight)]).range([6, 30]);
+const eW = d3.scaleLinear().domain([1, d3.max(edges, d => d.weight)]).range([0.5, 3.5]);
+const eO = d3.scaleLinear().domain([1, d3.max(edges, d => d.weight)]).range([0.1, 0.4]);
+
+const sim = d3.forceSimulation(nodes)
+  .force('link', d3.forceLink(edges).id(d => d.id).distance(d => 160 - d.weight * 6).strength(d => 0.12 + d.weight * 0.035))
+  .force('charge', d3.forceManyBody().strength(d => d.type === 'influencer' ? -450 : -280))
+  .force('center', d3.forceCenter(width/2, height/2))
+  .force('collision', d3.forceCollide().radius(d => wScale(d.total_weight) + 28))
+  .force('x', d3.forceX(width/2).strength(0.025))
+  .force('y', d3.forceY(height/2).strength(0.025));
+
+const link = g.append('g').selectAll('line').data(edges).join('line')
+  .attr('stroke','url(#eg)').attr('stroke-width', d => eW(d.weight)).attr('stroke-opacity', d => eO(d.weight));
+
+const node = g.append('g').selectAll('g').data(nodes).join('g')
+  .attr('cursor','pointer')
+  .call(d3.drag().on('start',(e)=>{if(!e.active)sim.alphaTarget(0.3).restart();e.subject.fx=e.subject.x;e.subject.fy=e.subject.y;})
+  .on('drag',(e)=>{e.subject.fx=e.x;e.subject.fy=e.y;})
+  .on('end',(e)=>{if(!e.active)sim.alphaTarget(0);e.subject.fx=null;e.subject.fy=null;}));
+
+// Outer ring
+node.append('circle').attr('r', d => wScale(d.total_weight)+2)
+  .attr('fill','none').attr('stroke', d => d.type==='influencer'?INF:DM)
+  .attr('stroke-width',1).attr('stroke-opacity',0.12);
+
+// Main
+node.append('circle').attr('class','mc').attr('r', d => wScale(d.total_weight))
+  .attr('fill', d => d.type==='influencer'?INF_LIGHT:DM_LIGHT)
+  .attr('stroke', d => d.type==='influencer'?INF:DM)
+  .attr('stroke-width',1.5).attr('stroke-opacity',0.55);
+
+// Core dot
+node.append('circle').attr('r', d => Math.max(wScale(d.total_weight)*0.28, 2.5))
+  .attr('fill', d => d.type==='influencer'?INF:DM).attr('opacity',0.4);
+
+// Name
+node.append('text').text(d => { let n=d.id; return n.length>24 ? n.substring(0,22)+'…' : n; })
+  .attr('dy', d => wScale(d.total_weight)+13).attr('text-anchor','middle')
+  .attr('fill','#1e293b').attr('font-size','8.5px').attr('font-weight','600').attr('opacity',0.85)
+  .style('paint-order','stroke').style('stroke','#ffffff').style('stroke-width','3px').style('stroke-linejoin','round');
+
+// Company
+node.append('text').text(d => { let c=d.company||''; return c.length>30 ? c.substring(0,28)+'…' : c; })
+  .attr('dy', d => wScale(d.total_weight)+24).attr('text-anchor','middle')
+  .attr('fill', d => d.type==='influencer'?'#3b82f6':'#ef4444')
+  .attr('font-size','7px').attr('font-weight','400').attr('opacity',0.6)
+  .style('paint-order','stroke').style('stroke','#ffffff').style('stroke-width','3px').style('stroke-linejoin','round');
+
+// Hover
+node.on('mouseover', function(event, d) {
+  const conn = new Set();
+  edges.forEach(e => {
+    const s = typeof e.source==='object'?e.source.id:e.source;
+    const t = typeof e.target==='object'?e.target.id:e.target;
+    if(s===d.id) conn.add(t); if(t===d.id) conn.add(s);
+  });
+  conn.add(d.id);
+
+  node.transition().duration(200).attr('opacity', n => conn.has(n.id)?1:0.06);
+  link.transition().duration(200)
+    .attr('stroke-opacity', e => {
+      const s=typeof e.source==='object'?e.source.id:e.source;
+      const t=typeof e.target==='object'?e.target.id:e.target;
+      return (s===d.id||t===d.id)?0.55:0.015;
+    })
+    .attr('stroke-width', e => {
+      const s=typeof e.source==='object'?e.source.id:e.source;
+      const t=typeof e.target==='object'?e.target.id:e.target;
+      return (s===d.id||t===d.id)?eW(e.weight)*2.2:eW(e.weight);
+    });
+
+  d3.select(this).select('.mc').transition().duration(200).attr('stroke-opacity',1).attr('stroke-width',2.5);
+
+  const tc = d.type==='influencer'?INF:DM;
+  const tb = d.type==='influencer'?'#eff6ff':'#fef2f2';
+  const tl = d.type==='influencer'?'Influencer':'Decision Maker';
+  let h = `<div class="type-badge" style="color:${tc};background:${tb}">${tl}</div>`;
+  h += `<div class="name">${d.id}</div>`;
+  if(d.jobTitle||d.company) h += `<div class="role">${d.jobTitle||''}${d.jobTitle&&d.company?' · ':''}${d.company||''}</div>`;
+  h += `<div class="stat-row"><div class="stat">Links <span>${d.edge_count}</span></div><div class="stat">Weight <span>${d.total_weight}</span></div>`;
+  if(d.followers) h += `<div class="stat">Followers <span>${d.followers.toLocaleString()}</span></div>`;
+  h += `</div>`;
+  tooltip.html(h).style('display','block');
+  tooltip.style('left', Math.min(event.pageX+16, width-320)+'px').style('top', Math.min(event.pageY-10, height-120)+'px');
+})
+.on('mousemove', function(event) {
+  tooltip.style('left', Math.min(event.pageX+16, width-320)+'px').style('top', Math.min(event.pageY-10, height-120)+'px');
+})
+.on('mouseout', function() {
+  node.transition().duration(300).attr('opacity',1);
+  link.transition().duration(300).attr('stroke-opacity', d => eO(d.weight)).attr('stroke-width', d => eW(d.weight));
+  d3.select(this).select('.mc').transition().duration(300).attr('stroke-opacity',0.55).attr('stroke-width',1.5);
+  tooltip.style('display','none');
+});
+
+sim.on('tick', () => {
+  link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+  node.attr('transform', d => `translate(${d.x},${d.y})`);
+});
+
+// Filters
+document.querySelectorAll('.controls button').forEach(btn => {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+    const f = this.dataset.filter;
+    if(f==='all') {
+      node.transition().duration(400).attr('opacity',1);
+      link.transition().duration(400).attr('stroke-opacity', d => eO(d.weight));
+    } else if(f==='heavy') {
+      link.transition().duration(400).attr('stroke-opacity', d => d.weight>=3?eO(d.weight)*1.8:0.01);
+      const hn = new Set();
+      edges.filter(e => e.weight>=3).forEach(e => {
+        hn.add(typeof e.source==='object'?e.source.id:e.source);
+        hn.add(typeof e.target==='object'?e.target.id:e.target);
+      });
+      node.transition().duration(400).attr('opacity', d => hn.has(d.id)?1:0.05);
+    } else {
+      node.transition().duration(400).attr('opacity', d => d.type===f?1:0.06);
+      link.transition().duration(400).attr('stroke-opacity',0.02);
+    }
+  });
+});
+
+// Auto-fit
+setTimeout(() => {
+  const b = g.node().getBBox();
+  const sc = 0.78 / Math.max(b.width/width, b.height/height);
+  const mx = b.x+b.width/2, my = b.y+b.height/2;
+  svg.transition().duration(1000)
+    .call(zoom.transform, d3.zoomIdentity.translate(width/2-sc*mx, height/2-sc*my).scale(sc));
+}, 2500);
+</script>
+</body>
+</html>
